@@ -1,13 +1,22 @@
-# Setup PocketBase — Cultivation RPG Tahap 1
+# Setup PocketBase — Cultivation RPG Tahap 1 (revisi 2026-12-07)
 
 Server: https://db.haotian.my.id
 
-Collection di bawah **sudah dibuat** (via Admin API superuser, 2026-12-06).
+Collection di bawah **sudah dibuat / sudah diubah** (via Admin API superuser).
 Dokumen ini adalah catatan + panduan kalau perlu dibuat ulang di PocketBase lain.
 
 ## 1. `users` (auth — sudah ada sebelumnya)
 
 - Type: `auth`
+- Field tambahan (revisi 2026-12-07): `username` — text, min 3, max 30,
+  pola `^[a-zA-Z0-9_]+$`, required, presentable. Unique index:
+  `CREATE UNIQUE INDEX idx_username__pb_users_auth_ ON users (username) WHERE username != ''`
+- `passwordAuth.identityFields`: `["email", "username"]` — ini yang membuat
+  login bisa pakai username, bukan cuma email. Tanpa ini, login username
+  gagal 400 walau field-nya sudah ada (sudah dibuktikan lewat test).
+- Field `email` tetap required di skema PocketBase, jadi app memakai
+  placeholder `<username>@noemail.local` (emailVisibility false) kalau user
+  mengosongkan email saat daftar. Email asli dipakai kalau user mengisinya.
 - Rules:
   - `listRule`: `id = @request.auth.id`
   - `viewRule`: `id = @request.auth.id`
@@ -35,6 +44,10 @@ Dokumen ini adalah catatan + panduan kalau perlu dibuat ulang di PocketBase lain
 | `spiritual` | number, noDecimal | Atribut dasar (default 10) |
 | `mental` | number, noDecimal | Atribut dasar (default 10) |
 
+- Unique index (revisi 2026-12-07 — satu user, satu karakter):
+  `CREATE UNIQUE INDEX idx_characters_user_unique ON characters (user)`
+  Karakter kedua dari user yang sama ditolak server dengan 400.
+
 API Rules (hanya owner, tidak ada akses publik):
 
 - `listRule`: `user = @request.auth.id`
@@ -49,12 +62,19 @@ tanpa auth. Data orang lain tidak bocor.
 
 ## 3. Membuat ulang via Admin UI
 
-Settings → Collections → New collection → type `base`, nama `characters`,
-tambah field sesuai tabel di atas, lalu isi API Rules seperti di atas.
-Jangan aktifkan "Allow" publik.
+- `users`: tambah field text `username` seperti di atas + unique index, lalu
+  di Settings collection → Password auth → Identity fields, centang `email`
+  dan `username`. Isi username untuk akun lama yang sudah ada sebelum field
+  ini dibuat, supaya mereka tetap bisa login pakai username.
+- `characters`: Settings → Collections → New collection → type `base`, nama
+  `characters`, tambah field sesuai tabel di atas, isi API Rules seperti di
+  atas, tambah unique index di field `user`.
+- Jangan aktifkan "Allow" publik.
 
-## 4. Verifikasi (sudah dilakukan 2026-12-06)
+## 4. Verifikasi (revisi 2026-12-07, akun user biasa)
 
-Dengan akun user biasa (bukan superuser): register 200, login 200, buat
-karakter 200, list milik sendiri 1 item, update progress 200, hapus karakter
-204. Akun + karakter test sudah dihapus setelah verifikasi.
+Daftar tanpa email asli → login pakai username OK → login pakai email
+placeholder OK → buat karakter OK → buat karakter kedua DITOLAK 400 (unique
+index) → 10x cultivate naik Stage 2 → Breakthrough Novice Stage 5 ke Adept
+Stage 1 OK → akun + karakter test dihapus. Akun lama Cimol (username
+ter-backfill dari namanya) dan karakternya tidak disentuh dan tetap utuh.
